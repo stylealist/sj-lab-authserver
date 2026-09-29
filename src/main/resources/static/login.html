@@ -185,8 +185,9 @@
 
   // 이 페이지로 돌아올 수 있는 sj-lab 사이트만 허용한다(오픈 리다이렉트로 토큰이 새는 것 방지).
   var ALLOWED_REDIRECT_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:4000",
+    "http://localhost:3000",   // sj-lab-hub
+    "http://localhost:4000",   // sj-lab-mapservice
+    "http://localhost:4100",   // sj-lab-openapi-web (2026-09-29 추가)
     "https://sj-lab.co.kr",
     "https://www.sj-lab.co.kr"
   ];
