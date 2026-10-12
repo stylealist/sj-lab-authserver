@@ -67,7 +67,7 @@
 - Spring Security의 기본 로그아웃 필터가 `/auth/logout` 요청을 가로채지 않도록 `http.logout(AbstractHttpConfigurer::disable)` 설정을 적용하고 컨트롤러 계층에서 세션 쿠키 무효화를 완전 제어합니다.
 
 ### 4.3 오픈 리다이렉트(Open Redirect) 방어
-인증 후 리턴 주소(`redirect_uri`) 파라미터에 대한 피싱 공격을 방지하기 위해, 사전에 등록된 화이트리스트 오리진(`localhost:3000`, `localhost:4000`, `sj-lab.co.kr`, `www.sj-lab.co.kr`)과의 일치 여부를 정밀 검증합니다.
+인증 후 리턴 주소(`redirect_uri`) 파라미터에 대한 피싱 공격을 방지하기 위해, 사전에 등록된 화이트리스트 오리진(`localhost:3000` 허브, `localhost:4000` 지도, `localhost:4100` API 활용 페이지, `localhost:4200` 부동산 실거래, `sj-lab.co.kr`, `www.sj-lab.co.kr`)과의 일치 여부를 정밀 검증합니다.
 
 ---
 
