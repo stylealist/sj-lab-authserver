@@ -2,11 +2,14 @@ package com.example.authserver.controller;
 
 import com.example.authserver.dto.LoginRequest;
 import com.example.authserver.dto.LoginResponse;
+import com.example.authserver.dto.RecoverRequest;
 import com.example.authserver.dto.SignupRequest;
+import com.example.authserver.service.AccountRecoveryRateLimiter;
 import com.example.authserver.service.AuthException;
 import com.example.authserver.service.JwtService;
 import com.example.authserver.service.KakaoVerifyService;
 import com.example.authserver.service.QfieldAccount;
+import com.example.authserver.service.QfieldAccountRecoveryService;
 import com.example.authserver.service.QfieldCloudAuthService;
 import com.example.authserver.service.QfieldSignupService;
 import com.example.authserver.service.SignupRateLimiter;
@@ -34,6 +37,8 @@ public class AuthController {
     private final QfieldSignupService qfieldSignupService;
     private final SignupRateLimiter signupRateLimiter;
     private final KakaoVerifyService kakaoVerifyService;
+    private final QfieldAccountRecoveryService accountRecoveryService;
+    private final AccountRecoveryRateLimiter accountRecoveryRateLimiter;
 
     @Value("${auth.cookie.name:sj_session}")
     private String cookieName;
@@ -168,6 +173,37 @@ public class AuthController {
                     : "가입되었습니다. 방금 만든 아이디와 비밀번호로 로그인해 주세요.";
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("created", true, "message", message));
         }
+    }
+
+    /**
+     * 아이디 · 비밀번호 찾기(2026-12-18). 이메일을 QFieldCloud 비밀번호 재설정 양식에 대신 보낸다.
+     * 계정이 있어도 없어도 같은 안내를 돌려준다. 있는 이메일인지는 알려 주지 않는다.
+     * <ul>
+     *   <li>200 {@code {sent:true, message}} — 메일을 보냈거나, 없는 주소라 같은 말로 끝낸 것</li>
+     *   <li>400 — 이메일 형식이 아님</li>
+     *   <li>429 — 같은 IP 에서 10분에 5번을 넘음</li>
+     *   <li>502 — QFieldCloud 에 닿지 못했거나 양식이 바뀌었다</li>
+     * </ul>
+     */
+    @PostMapping("/account/recover")
+    public ResponseEntity<Map<String, Object>> recover(@RequestBody(required = false) RecoverRequest request, HttpServletRequest http) {
+        if (request != null && request.website() != null && !request.website().isBlank()) {
+            return ResponseEntity.ok(sentBody());
+        }
+        String email = trim(request == null ? null : request.email());
+        int at = email.indexOf('@');
+        if (at < 1 || at == email.length() - 1 || email.indexOf('@', at + 1) >= 0) {
+            throw new AuthException("이메일 주소 형식이 올바르지 않습니다.", HttpStatus.BAD_REQUEST);
+        }
+        if (!accountRecoveryRateLimiter.tryAcquire(clientIp(http))) {
+            throw new AuthException("요청이 너무 잦습니다. 잠시 뒤에 다시 시도해 주세요.", HttpStatus.TOO_MANY_REQUESTS);
+        }
+        accountRecoveryService.requestReset(email);
+        return ResponseEntity.ok(sentBody());
+    }
+
+    private static Map<String, Object> sentBody() {
+        return Map.of("sent", true, "message", QfieldAccountRecoveryService.SENT_MESSAGE);
     }
 
     private static ResponseEntity<Map<String, Object>> signupError(HttpStatus status, String message, Map<String, List<String>> fields) {

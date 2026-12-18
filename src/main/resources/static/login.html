@@ -136,11 +136,13 @@
     text-align: center;
   }
   /* 화살표가 제목 위에 겹치지 않게 좌우를 같은 만큼 비운다 */
-  .card.signup-open .card-titles { padding: 0 3rem; }
+  .card.signup-open .card-titles,
+  .card.recover-open .card-titles { padding: 0 3rem; }
   .card-titles h1,
   .card-titles .sub { margin: 0; }
   .card-titles .sub { margin-top: 0.2rem; }
-  #loginForm {
+  #loginForm,
+  #recoverForm {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -229,6 +231,7 @@
     color: rgba(255, 255, 255, 0.6);
     text-align: center;
   }
+  .switch + .switch { margin-top: 0.35rem; }
   button.link-btn {
     width: auto;
     padding: 0.1rem 0.2rem;
@@ -379,6 +382,7 @@
         <button id="demoBtn" class="demo-btn" type="button">체험용 계정으로 로그인</button>
       </div>
       <p class="switch">계정이 없나요? <button id="toSignupBtn" class="link-btn" type="button">회원가입</button></p>
+      <p class="switch">아이디나 비밀번호를 잊으셨나요? <button id="toRecoverBtn" class="link-btn" type="button">찾기</button></p>
 
       <!-- 접속 기록(2026-12-18): 관리자 서버가 아이디 · IP 를 남긴다 — 남기는 쪽을 바꾸면 이 문구도 고칠 것 -->
     </form>
@@ -420,6 +424,19 @@
         <div id="signupError" class="error"></div>
         <button id="signupBtn" type="submit">가입하기</button>
       </div>
+    </form>
+
+    <form id="recoverForm" hidden novalidate>
+      <p class="signup-note">가입할 때 쓴 이메일을 입력해 주세요. 그 주소로 계정이 있으면 아이디와, 비밀번호를 바꾸는 링크를 보냅니다. 비밀번호를 바꾼 뒤 이 화면에서 로그인합니다.</p>
+      <label for="recoverEmail">이메일</label>
+      <input id="recoverEmail" name="email" type="email" autocomplete="email" maxlength="320" />
+      <div id="recoverError" class="error"></div>
+      <div class="hp" aria-hidden="true">
+        <label for="recoverWebsite">웹사이트</label>
+        <input id="recoverWebsite" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+      <p id="recoverDone" class="notice" hidden></p>
+      <button id="recoverBtn" type="submit">메일 보내기</button>
     </form>
 
     <p class="hint" id="redirectHint"></p>
@@ -581,14 +598,16 @@
   var signupErrorEl = document.getElementById("signupError");
   var noticeEl = document.getElementById("notice");
   var subTitleEl = document.getElementById("subTitle");
-  var inputEls = Array.prototype.slice.call(document.querySelectorAll("#loginForm input, #signupForm input"));
+  var inputEls = Array.prototype.slice.call(document.querySelectorAll("#loginForm input, #signupForm input, #recoverForm input"));
   var kakaoBtn = document.getElementById("kakaoBtn");
   var kakaoBoxEl = document.getElementById("kakaoBox");
   var kakaoTodoEl = document.getElementById("kakaoTodo");
   var kakaoDoneEl = document.getElementById("kakaoDone");
   var signupClosedEl = document.getElementById("signupClosed");
   var backBtn = document.getElementById("backBtn");
-  var linkBtns = [document.getElementById("toSignupBtn"), backBtn, kakaoBtn];
+  var recoverFormEl = document.getElementById("recoverForm");
+  var recoverBtn = document.getElementById("recoverBtn");
+  var linkBtns = [document.getElementById("toSignupBtn"), document.getElementById("toRecoverBtn"), backBtn, kakaoBtn];
 
   // 처리 중: 누른 버튼에 스피너 + "로그인 중...", 카드 위 진행 막대, 버튼·입력칸 잠금.
   // 성공하면 곧바로 원래 사이트로 이동하므로 로딩 상태를 풀지 않는다.
@@ -596,13 +615,16 @@
     var busy = !!activeBtn;
     cardEl.classList.toggle("busy", busy);
     cardEl.setAttribute("aria-busy", busy ? "true" : "false");
-    [submitBtn, demoBtn, signupBtn].forEach(function (btn) {
+    [submitBtn, demoBtn, signupBtn, recoverBtn].forEach(function (btn) {
       btn.disabled = busy;
       btn.classList.toggle("is-loading", btn === activeBtn);
       if (btn === activeBtn) {
         btn.dataset.label = btn.textContent;
+        var busyLabel = "로그인 중...";
+        if (btn === signupBtn) busyLabel = "가입 중...";
+        else if (btn === recoverBtn) busyLabel = "보내는 중...";
         btn.innerHTML = '<span class="btn-content"><span class="spinner" aria-hidden="true"></span>' +
-            (btn === signupBtn ? "가입 중..." : "로그인 중...") + '</span>';
+            busyLabel + '</span>';
       } else if (btn.dataset.label) {
         btn.textContent = btn.dataset.label;
         delete btn.dataset.label;
@@ -772,8 +794,10 @@
   function showSignup(on) {
     formEl.hidden = on;
     signupFormEl.hidden = !on;
+    recoverFormEl.hidden = true;
     backBtn.hidden = !on;
     cardEl.classList.toggle("signup-open", on);
+    cardEl.classList.remove("recover-open");
     subTitleEl.textContent = on ? "QFieldCloud 계정을 새로 만듭니다" : "QFieldCloud 계정으로 로그인합니다";
     errorEl.textContent = "";
     signupErrorEl.textContent = "";
@@ -784,8 +808,62 @@
       document.getElementById("suEmail").focus();
     }
   }
+  function showRecover(on) {
+    formEl.hidden = on;
+    signupFormEl.hidden = true;
+    recoverFormEl.hidden = !on;
+    backBtn.hidden = !on;
+    cardEl.classList.remove("signup-open");
+    cardEl.classList.toggle("recover-open", on);
+    subTitleEl.textContent = on ? "이메일로 아이디와 비밀번호를 찾습니다" : "QFieldCloud 계정으로 로그인합니다";
+    errorEl.textContent = "";
+    if (on) {
+      noticeEl.hidden = true;
+      document.getElementById("recoverEmail").focus();
+    }
+  }
   document.getElementById("toSignupBtn").addEventListener("click", function () { showSignup(true); });
-  backBtn.addEventListener("click", function () { showSignup(false); });
+  document.getElementById("toRecoverBtn").addEventListener("click", function () { showRecover(true); });
+  backBtn.addEventListener("click", function () {
+    if (!recoverFormEl.hidden) showRecover(false);
+    else showSignup(false);
+  });
+  recoverFormEl.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var email = document.getElementById("recoverEmail").value.trim();
+    var errEl = document.getElementById("recoverError");
+    var doneEl = document.getElementById("recoverDone");
+    errEl.textContent = "";
+    doneEl.hidden = true;
+    doneEl.textContent = "";
+    if (!email || email.indexOf("@") < 1) {
+      errEl.textContent = email ? "이메일 주소 형식이 올바르지 않습니다." : "이메일을 입력해 주세요.";
+      return;
+    }
+    setBusy(recoverBtn);
+    fetch("/auth/account/recover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email, website: document.getElementById("recoverWebsite").value })
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; })
+          .then(function (data) { return { ok: res.ok, body: data }; });
+      })
+      .then(function (result) {
+        setBusy(null);
+        if (!result.ok) {
+          errEl.textContent = result.body.message || "메일을 보내지 못했습니다.";
+          return;
+        }
+        doneEl.textContent = result.body.message || "메일을 보냈습니다. 받은편지함과 스팸함을 확인해 주세요.";
+        doneEl.hidden = false;
+      })
+      .catch(function () {
+        setBusy(null);
+        errEl.textContent = "서버에 연결하지 못했습니다.";
+      });
+  });
 
   function setFieldErrors(fields) {
     Array.prototype.forEach.call(signupFormEl.querySelectorAll(".field-error"), function (el) {

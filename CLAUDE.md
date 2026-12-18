@@ -109,6 +109,15 @@ docker build -t sj-lab-authserver .
 - **계정을 실제로 만드는 기능이라 시험으로 가입을 보내지 말 것** — 오류 경로는 이미 있는 아이디(`demo`) · 다른 비밀번호 두 칸처럼 **반드시 실패하는 값**으로만 확인한다.
 - QFieldCloud 를 올려 양식(칸 이름 · 오류 표시 방식)이 바뀌면 여기가 깨진다 — 502 "가입 양식을 읽지 못했습니다" 나 오류 없는 200 으로 드러난다.
 
+## 아이디 · 비밀번호 찾기 (2026-12-18 사용자 요청: "아이디 / 비밀번호 찾기 기능도 만들어 줄 수 있어?")
+
+`POST /account/recover {email, website}` — `QfieldAccountRecoveryService` 가 QFieldCloud 비밀번호 재설정 양식(`/accounts/password/reset/`)에 이메일을 대신 보낸다. 재설정용 REST API 는 쓰지 않는다.
+
+- 계정이 있으면 QFieldCloud 가 그 메일로 아이디와 비밀번호를 바꾸는 링크를 보낸다(allauth 기본 메일). 링크는 `https://qfield.sj-lab.co.kr` 화면에서 열리고, 비밀번호를 바꾼 뒤 이 로그인 화면에서 다시 로그인한다.
+- 계정이 없어도 QFieldCloud 가 같은 완료 화면(302 → `/accounts/password/reset/done/`)으로 끝낸다(2026-12-18 확인, 없는 주소 `nobody-sjlab-check@example.invalid`). 그래서 응답도 항상 같은 안내만 준다. 있는 이메일인지는 알려 주지 않는다.
+- 이메일 형식이 아니면 400. 같은 IP 에서 10분에 5번을 넘기면 429(`AccountRecoveryRateLimiter`). 숨은 칸 `website` 에 값이 있으면 메일을 보내지 않고 같은 성공 안내만 준다.
+- 시험으로 실재 계정 이메일을 보내지 말 것. 형식 오류와 없는 주소만 확인한다.
+
 ### 카카오 본인 확인 (2026-12-18 사용자 요청: "1. 휴대폰인증 2. 카카오 인증 3. 이메일인증" 중 가능한 높은 순위)
 
 - **휴대폰 인증은 할 수 없어 카카오로 했다.** 문자 발송 서비스(NCP SENS 등) 키 · 발신번호 등록이 없고 유료다. 카카오 로그인으로 휴대폰 번호를 받는 것도 비즈 앱 심사가 필요하다. 문자 키가 생기면 `KakaoVerifyService` 와 같은 꼴(확인 → 확인증)로 더하면 된다.
