@@ -68,10 +68,17 @@ public class JwtService {
         return signingKey;
     }
 
-    public String issueToken(String username) {
+    /**
+     * 출입증에 담는 QFieldCloud 조직 admin 여부. 관리자 페이지(sj-lab-admin)가 {@code /auth/me} 로 이 값을 읽는다.
+     * 서명된 값이라 화면이 바꿀 수 없다.
+     */
+    public static final String ORG_ADMIN_CLAIM = "qfc_org_admin";
+
+    public String issueToken(String username, boolean organizationAdmin) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(username)
+                .claim(ORG_ADMIN_CLAIM, organizationAdmin)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(expirationSeconds)))
                 .signWith(key())
@@ -84,15 +91,28 @@ public class JwtService {
 
     /** 유효하지 않거나 만료된 토큰이면 예외를 던진다. */
     public String parseUsername(String token) {
+        return parseToken(token).username();
+    }
+
+    /**
+     * 토큰을 검증해 사용자명과 조직 admin 여부를 돌려준다. 이 값이 생기기 전에 발급된 토큰은
+     * 조직 admin 이 아닌 것으로 읽는다(다시 로그인하면 채워진다).
+     */
+    public TokenClaims parseToken(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key())
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return claims.getSubject();
+            boolean organizationAdmin = Boolean.TRUE.equals(claims.get(ORG_ADMIN_CLAIM, Boolean.class));
+            return new TokenClaims(claims.getSubject(), organizationAdmin);
         } catch (JwtException | IllegalArgumentException e) {
             throw AuthException.invalidToken();
         }
+    }
+
+    /** 검증을 마친 토큰의 내용. */
+    public record TokenClaims(String username, boolean organizationAdmin) {
     }
 }

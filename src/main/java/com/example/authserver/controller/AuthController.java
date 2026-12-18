@@ -4,6 +4,7 @@ import com.example.authserver.dto.LoginRequest;
 import com.example.authserver.dto.LoginResponse;
 import com.example.authserver.service.AuthException;
 import com.example.authserver.service.JwtService;
+import com.example.authserver.service.QfieldAccount;
 import com.example.authserver.service.QfieldCloudAuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,21 +57,28 @@ public class AuthController {
     }
 
     private ResponseEntity<LoginResponse> issueSession(String rawUsername, String password) {
-        String username = qfieldCloudAuthService.verifyCredentials(rawUsername, password);
-        String token = jwtService.issueToken(username);
+        QfieldAccount account = qfieldCloudAuthService.verifyCredentials(rawUsername, password);
+        String username = account.username();
+        String token = jwtService.issueToken(username, account.organizationAdmin());
         LoginResponse body = new LoginResponse(token, jwtService.expirationSeconds(), username);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, sessionCookie(token, jwtService.expirationSeconds()).toString())
                 .body(body);
     }
 
-    /** 발급한 토큰이 아직 유효한지 확인한다(다른 서비스가 검증을 위임할 때 쓸 수 있음). */
+    /**
+     * 발급한 토큰이 아직 유효한지 확인한다(다른 서비스가 검증을 위임할 때 쓴다).
+     * {@code qfc_org_admin} 은 로그인할 때 QFieldCloud 조직에서 admin 역할이었는지다 — 관리자 페이지가 읽는다.
+     */
     @GetMapping("/me")
-    public Map<String, String> me(@RequestHeader("Authorization") String authorizationHeader) {
+    public Map<String, Object> me(@RequestHeader("Authorization") String authorizationHeader) {
         String token = authorizationHeader.startsWith("Bearer ")
                 ? authorizationHeader.substring(7)
                 : authorizationHeader;
-        return Map.of("username", jwtService.parseUsername(token));
+        JwtService.TokenClaims claims = jwtService.parseToken(token);
+        return Map.of(
+                "username", claims.username(),
+                JwtService.ORG_ADMIN_CLAIM, claims.organizationAdmin());
     }
 
     /**
@@ -83,9 +91,11 @@ public class AuthController {
         if (sessionToken == null || sessionToken.isBlank()) {
             throw AuthException.invalidToken();
         }
-        String username = jwtService.parseUsername(sessionToken);
-        String token = jwtService.issueToken(username);
-        return new LoginResponse(token, jwtService.expirationSeconds(), username);
+        // 세션 쿠키에는 QFieldCloud 토큰이 없어 역할을 다시 물을 수 없다 — 로그인 때 확인한 값을 이어받는다.
+        // 그래서 QFieldCloud 에서 역할을 바꾸면 다음 로그인(세션 쿠키 수명 안, 최대 12시간)부터 반영된다.
+        JwtService.TokenClaims claims = jwtService.parseToken(sessionToken);
+        String token = jwtService.issueToken(claims.username(), claims.organizationAdmin());
+        return new LoginResponse(token, jwtService.expirationSeconds(), claims.username());
     }
 
     /** 이 서버(로그인 페이지) 자신의 세션 쿠키만 지운다 — 각 사이트에 이미 내려준 토큰은 자연 만료될 때까지 유효하다. */

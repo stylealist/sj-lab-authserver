@@ -80,7 +80,9 @@
 | `POST` | `/auth/login/demo` | 서버 환경변수 기반 데모 로그인 | Request: 빈 바디 (서버 Secret 기반 인증) |
 | `GET` | `/auth/session` | 세션 쿠키 기반 로그인 검증 | 세션 쿠키 유효 시 신규 JWT 즉시 반환 |
 | `POST` | `/auth/logout` | 인증 세션 쿠키 파기 | `Set-Cookie: sj_session=; Max-Age=0` |
-| `GET` | `/auth/me` | JWT 토큰 유효성 검증 | Header: `Authorization: Bearer <TOKEN>` |
+| `GET` | `/auth/me` | JWT 토큰 유효성 검증 | Header: `Authorization: Bearer <TOKEN>`<br>Response: `{username, qfc_org_admin}` |
+
+`qfc_org_admin` 은 로그인할 때 그 계정이 **QFieldCloud 조직(Organizations)에서 admin 역할**(조직 소유자 포함)이었는지입니다. 로그인 서버가 사용자 본인의 QFieldCloud 토큰으로 `GET /api/v1/users/{아이디}/organizations/` 를 한 번 불러 확인하고, 서명된 출입증(JWT)에 담습니다. 관리자 페이지(`sj-lab-admin`)가 이 값으로 들어갈 수 있는 사람을 정합니다(2026-12-18). 역할을 바꾸면 다시 로그인해야 반영되고, 조회가 실패하면 로그인은 그대로 되고 관리자 아님으로 처리합니다.
 
 ---
 

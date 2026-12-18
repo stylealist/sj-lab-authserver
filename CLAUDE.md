@@ -63,7 +63,11 @@ docker build -t sj-lab-authserver .
 
 - **백엔드 API(mapservice-rest, scheduler)에 토큰 검증 강제 없음** — hub/mapservice는 화면 접근을 막지만(프론트 UX 게이트), API를 직접 호출하면 토큰 없이도 그대로 동작한다. 진짜 보안 경계가 필요해지면 게이트웨이 전역 필터(JWT 검증 후 헤더로 사용자명 전달 등)를 추가해야 한다.
 - **진짜 single-logout 없음** — `/auth/logout`은 로그인 페이지 자신의 쿠키만 지운다. 한 사이트에서 로그아웃해도 다른 사이트는 토큰이 자연 만료(기본 12시간)될 때까지 로그인 상태로 남는다. 전 사이트 동시 로그아웃이 필요하면 iframe 기반 로그아웃 전파 등을 추가로 설계해야 한다.
-- **회원 정보 캐시/역할(권한) 개념 없음** — 지금은 QFieldCloud 로그인 성공 여부만 확인하고 `username`만 다룬다.
+- **역할은 하나뿐이다: QFieldCloud 조직 admin 여부**(2026-12-18 추가, 관리자 페이지용). 로그인할 때 사용자 본인의 QFieldCloud 토큰으로 `GET /api/v1/users/{아이디}/organizations/` 를 불러 `membership_role == admin` 인 조직이 있으면 JWT 에 `qfc_org_admin: true` 를 넣고 `/me` 가 함께 돌려준다. 서비스 계정으로는 남의 조직 구성원을 볼 수 없어(403) 이렇게 했다. QFieldCloud 토큰은 그 한 번만 쓰고 버린다.
+  - **조회가 실패해도 로그인은 막지 않는다**(관리자 아님으로 둔다) — 관리자 페이지 하나 때문에 다른 사이트 로그인까지 막히면 안 된다.
+  - `/session` 은 QFieldCloud 토큰이 없어 다시 묻지 못하고 **세션 쿠키 안의 값을 이어받는다.** 역할을 바꾸면 다시 로그인해야 반영된다.
+  - 로그인 때 받은 사용자명(`username`)은 **입력한 값 그대로** 둔다(회원 기록의 키라서). 역할 조회에만 QFieldCloud 가 알려 준 정식 아이디를 쓴다.
+  - 그 밖의 역할·회원 정보 캐시는 없다.
 - **리프레시 토큰 없음** — `GET /session`이 쿠키 기반으로 비슷한 역할을 하지만, 쿠키 자체가 없는 상태(예: 다른 브라우저)에서는 다시 `/auth/login`을 호출해야 한다.
 - **운영 프로파일(application-prod.yml) 없음** — 로컬(`local`)만 있다. 배포하려면 게이트웨이/스케줄러처럼 운영 Eureka 주소(`eureka.sj-lab.co.kr`)를 추가하고, `AUTH_JWT_SECRET`을 k8s Secret으로 주입해야 한다(저장소가 public이므로 절대 파일에 평문으로 넣지 말 것). `JwtService.validateSecret()`이 `local` 프로파일이 아닌데 기본 시크릿이면 기동 자체를 막으니, 배포 전 Secret을 빼먹으면 기동 실패 로그로 바로 드러난다. `auth.cookie.secure`도 마찬가지로 운영에서는 반드시 `true`(기본값)여야 한다.
 - **`/auth/login`에 레이트 리미팅/잠금 없음** — 매 요청이 실제 QFieldCloud 로그인 API로 그대로 전달되므로, 지금 상태로 외부에 노출하면 무차별 대입 공격 통로가 된다. 로컬/사내망 밖으로 열기 전에 IP 또는 계정 단위 속도 제한을 추가할 것.
@@ -71,7 +75,7 @@ docker build -t sj-lab-authserver .
 ## 참고
 
 - QFieldCloud base URL(`https://qfield.sj-lab.co.kr`)은 이미 다른 public 저장소(`mapservice-rest`)에도 공개돼 있어 비밀값이 아니다. 반면 `AUTH_JWT_SECRET`은 이 서버가 발급하는 세션 토큰의 서명 키이므로 반드시 환경변수로만 주입하고 저장소 파일에 적지 말 것.
-- 테스트는 `AuthServerApplicationTests` 컨텍스트 로딩 스모크 테스트뿐이다.
+- 테스트는 `AuthServerApplicationTests`(컨텍스트 로딩)와 `QfieldCloudAuthServiceTest`(조직 응답에서 admin 조직 고르기)다. **JDK 17 로 돌릴 것** — 더 새 JDK 면 Lombok 컴파일이 `TypeTag :: UNKNOWN` 으로 실패한다(`JAVA_HOME` 을 jdk-17 로).
 
 ## README 유지 규칙
 

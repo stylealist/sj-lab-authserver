@@ -1,17 +1,21 @@
 package com.example.authserver.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,12 +24,20 @@ import java.util.Map;
  * {@code POST /api/v1/auth/login/} 에 그대로 위임해 검증한다. 이 계약은 mapservice-rest 의
  * QfieldMediaServiceImpl 이 쓰는 것과 동일하다({@code {"username","password"} -> {"token"}}).
  *
- * QFieldCloud 가 내려준 토큰은 여기서는 쓰지 않고 버린다 — sj-lab 서비스들은 이 서버가 새로
- * 발급하는 자체 JWT({@link JwtService})만 신뢰한다.
+ * QFieldCloud 가 내려준 토큰은 **그 자리에서 조직 역할을 한 번 묻는 데만** 쓰고 버린다 — sj-lab
+ * 서비스들은 이 서버가 새로 발급하는 자체 JWT({@link JwtService})만 신뢰한다.
+ *
+ * <p>조직 역할은 {@code GET /api/v1/users/{username}/organizations/} 의 {@code membership_role} 이다
+ * (QFieldCloud 의 Organizations 화면에서 정하는 값: admin · creator · member, 소유자는 admin).
+ * 서비스 계정이 아니라 <b>로그인한 사람 자신의 토큰</b>으로 묻는다 — 서비스 계정은 자기가 속하지 않은
+ * 조직의 구성원 목록을 볼 수 없다(403, 2026-12-18 확인).
  */
 @Service
 @Slf4j
 public class QfieldCloudAuthService {
+
+    /** QFieldCloud OrganizationMember.Roles.ADMIN 의 저장 값. */
+    private static final String ADMIN_ROLE = "admin";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -37,8 +49,8 @@ public class QfieldCloudAuthService {
     @Value("${qfield.base-url:https://qfield.sj-lab.co.kr}")
     private String baseUrl;
 
-    /** 로그인 성공 시 QFieldCloud 가 확인해 준 사용자명을 그대로 돌려준다. */
-    public String verifyCredentials(String username, String password) {
+    /** 로그인 성공 시 사용자명과 QFieldCloud 조직에서 admin 인 조직 목록을 돌려준다. */
+    public QfieldAccount verifyCredentials(String username, String password) {
         Map<String, String> payload = new LinkedHashMap<>();
         payload.put("username", username);
         payload.put("password", password);
@@ -74,8 +86,12 @@ public class QfieldCloudAuthService {
             throw AuthException.upstreamError("QFieldCloud 로그인 확인에 실패했습니다.");
         }
 
+        String token;
+        String qfieldUsername;
         try {
-            String token = objectMapper.readTree(response.body()).path("token").asText("");
+            JsonNode root = objectMapper.readTree(response.body());
+            token = root.path("token").asText("");
+            qfieldUsername = root.path("username").asText("");
             if (token.isBlank()) {
                 throw AuthException.invalidCredentials();
             }
@@ -85,7 +101,53 @@ public class QfieldCloudAuthService {
             throw AuthException.upstreamError("QFieldCloud 로그인 응답을 읽지 못했습니다.");
         }
 
-        return username;
+        // 조직 역할을 물을 때는 QFieldCloud 가 알려 준 정식 아이디를 쓴다(대소문자를 다르게 입력해도 맞게).
+        String lookupName = qfieldUsername.isBlank() ? username : qfieldUsername;
+        return new QfieldAccount(username, fetchAdminOrganizations(lookupName, token));
+    }
+
+    /**
+     * 이 계정이 admin 역할인 조직 이름 목록. 조회에 실패해도 로그인은 막지 않고 빈 목록(관리자 아님)으로 둔다 —
+     * 관리자 페이지 하나 때문에 지도·임장 노트 로그인까지 막히면 안 된다.
+     */
+    List<String> fetchAdminOrganizations(String username, String qfieldToken) {
+        String path = "/api/v1/users/" + URLEncoder.encode(username, StandardCharsets.UTF_8).replace("+", "%20")
+                + "/organizations/";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(trimmedBaseUrl() + path))
+                .header("Authorization", "Token " + qfieldToken)
+                .header("Accept", "application/json")
+                .timeout(Duration.ofSeconds(10))
+                .GET()
+                .build();
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() / 100 != 2) {
+                log.warn("QFieldCloud 조직 역할 조회 응답 오류: {} — 관리자 아님으로 처리", response.statusCode());
+                return List.of();
+            }
+            return parseAdminOrganizations(response.body());
+        } catch (Exception e) {
+            log.warn("QFieldCloud 조직 역할 조회 실패: {} — 관리자 아님으로 처리", e.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+    /** 조직 목록 응답에서 {@code membership_role == "admin"} 인 조직 이름만 고른다. */
+    List<String> parseAdminOrganizations(String body) throws java.io.IOException {
+        JsonNode root = objectMapper.readTree(body);
+        // 목록이 그대로 오거나, 페이지로 나뉘면 results 안에 온다.
+        JsonNode items = root.isArray() ? root : root.path("results");
+        List<String> result = new ArrayList<>();
+        if (!items.isArray()) {
+            return result;
+        }
+        for (JsonNode org : items) {
+            if (ADMIN_ROLE.equalsIgnoreCase(org.path("membership_role").asText(""))) {
+                String name = org.path("username").asText("");
+                result.add(name.isBlank() ? "(이름 없음)" : name);
+            }
+        }
+        return result;
     }
 
     private String trimmedBaseUrl() {
