@@ -10,3 +10,5 @@ eureka:
 auth:
   cookie:
     secure: false
+  kakao:
+    redirect-uri: ${AUTH_KAKAO_REDIRECT_URI:http://localhost:8100/auth/login.html}

@@ -7,12 +7,14 @@
 <style>
   * { box-sizing: border-box; }
   html, body {
-    height: 100%;
+    min-height: 100%;
     margin: 0;
     font-family: "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
     background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%);
   }
+  /* 가입 창이 화면보다 길어지면(작은 폰) 위가 잘리지 않고 아래로 스크롤되게 높이를 고정하지 않는다 */
   body {
+    min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -92,14 +94,6 @@
     font-size: 0.82rem;
     color: #fca5a5;
   }
-  .privacy {
-    margin: 1rem 0 0;
-    font-size: 0.72rem;
-    line-height: 1.5;
-    color: rgba(255, 255, 255, 0.45);
-    text-align: center;
-    word-break: keep-all;
-  }
   .hint {
     margin-top: 1.25rem;
     font-size: 0.75rem;
@@ -157,6 +151,102 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   button.is-loading:disabled { opacity: 0.85; }
+  /* 회원가입(2026-12-18) */
+  .switch {
+    margin: 0.9rem 0 0;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+  }
+  button.link-btn {
+    width: auto;
+    padding: 0.1rem 0.2rem;
+    background: none;
+    border: none;
+    color: #93c5fd;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  button.link-btn:hover:not(:disabled) { color: #bfdbfe; }
+  #signupForm input { margin-bottom: 0.35rem; }
+  .field-error {
+    min-height: 0.9rem;
+    margin: 0 0 0.7rem;
+    font-size: 0.76rem;
+    line-height: 1.4;
+    color: #fca5a5;
+    word-break: keep-all;
+  }
+  .field-help {
+    margin: -0.1rem 0 0.35rem;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.45);
+    word-break: keep-all;
+  }
+  .signup-note {
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.6rem;
+    background: rgba(96, 165, 250, 0.1);
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    font-size: 0.75rem;
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.75);
+    word-break: keep-all;
+  }
+  .notice {
+    margin: -0.5rem 0 1rem;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: #86efac;
+    word-break: keep-all;
+  }
+  /* 본인 확인(카카오, 2026-12-18) */
+  .verify-box {
+    margin: 0 0 1rem;
+    padding: 0.75rem;
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .verify-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .verify-help {
+    margin: 0 0 0.6rem;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.5);
+    word-break: keep-all;
+  }
+  button.kakao-btn {
+    background: #FEE500;
+    color: rgba(0, 0, 0, 0.85);
+    box-shadow: none;
+  }
+  button.kakao-btn:hover:not(:disabled) { background: #f5dc00; }
+  .verify-done {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: #86efac;
+    word-break: keep-all;
+  }
+  .verify-box .field-error { margin: 0.4rem 0 0; min-height: 0; }
+  .signup-closed {
+    margin: 0 0 1rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: #fcd34d;
+    word-break: keep-all;
+  }
+  /* 자동 입력기만 채우는 칸 — 사람에게는 보이지 않는다 */
+  .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   @media (prefers-reduced-motion: reduce) {
     .progress::after, .spinner { animation-duration: 2.5s; }
   }
@@ -166,7 +256,7 @@
   <div class="card">
     <div class="progress" aria-hidden="true"></div>
     <h1>SJ-LAB</h1>
-    <p class="sub">QFieldCloud 계정으로 로그인합니다</p>
+    <p class="sub" id="subTitle">QFieldCloud 계정으로 로그인합니다</p>
 
     <div id="loading" class="loading">로그인 상태 확인 중...</div>
 
@@ -175,8 +265,10 @@
       <input id="username" name="username" type="text" autocomplete="username" required />
       <label for="password">비밀번호</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <div id="notice" class="notice" hidden></div>
       <div id="error" class="error"></div>
       <button id="submitBtn" type="submit">로그인</button>
+      <p class="switch">계정이 없나요? <button id="toSignupBtn" class="link-btn" type="button">회원가입</button></p>
 
       <!-- 포트폴리오 방문자용 체험 계정. QFieldCloud에서 프로젝트 권한 없는 일반 계정으로만 운영할 것 -->
       <div class="demo">
@@ -184,7 +276,42 @@
       </div>
 
       <!-- 접속 기록(2026-12-18): 관리자 서버가 아이디 · IP 를 남긴다 — 남기는 쪽을 바꾸면 이 문구도 고칠 것 -->
-      <p class="privacy">접속 기록(아이디 · IP)은 서비스 운영 확인용으로 남으며 관리자만 볼 수 있습니다.</p>
+    </form>
+
+    <!-- 회원가입(2026-12-18): QFieldCloud 계정을 만든다. 서버(POST /auth/signup)가 QFieldCloud 가입 양식에 대신 보낸다 -->
+    <form id="signupForm" hidden novalidate>
+      <p class="signup-note">QFieldCloud 계정이 만들어집니다. 같은 아이디로 sj-lab 사이트와 현장조사 앱(QField)에 로그인할 수 있습니다.</p>
+      <p id="signupClosed" class="signup-closed" hidden></p>
+      <!-- 본인 확인(2026-12-18): 카카오로 한 번 확인해야 가입을 받는다. 카카오 회원번호는 저장하지 않는다 -->
+      <div id="kakaoBox" class="verify-box" hidden>
+        <p class="verify-title">1. 본인 확인</p>
+        <div id="kakaoTodo">
+          <p class="verify-help">카카오 계정으로 한 번 확인합니다. 카카오 회원번호나 연락처는 저장하지 않습니다.</p>
+          <button id="kakaoBtn" class="kakao-btn" type="button">카카오로 본인 확인</button>
+        </div>
+        <p id="kakaoDone" class="verify-done" hidden></p>
+        <div class="field-error" data-for="kakao"></div>
+      </div>
+      <label for="suEmail">이메일</label>
+      <input id="suEmail" name="email" type="email" autocomplete="email" maxlength="320" />
+      <div class="field-error" data-for="email"></div>
+      <label for="suUsername">아이디</label>
+      <input id="suUsername" name="username" type="text" autocomplete="username" maxlength="150" autocapitalize="off" spellcheck="false" />
+      <div class="field-error" data-for="username"></div>
+      <label for="suPassword">비밀번호</label>
+      <p class="field-help">8자 이상. 숫자로만 되거나 흔한 비밀번호는 쓸 수 없습니다.</p>
+      <input id="suPassword" name="password" type="password" autocomplete="new-password" />
+      <div class="field-error" data-for="password"></div>
+      <label for="suPasswordConfirm">비밀번호 확인</label>
+      <input id="suPasswordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" />
+      <div class="field-error" data-for="passwordConfirm"></div>
+      <div class="hp" aria-hidden="true">
+        <label for="suWebsite">웹사이트</label>
+        <input id="suWebsite" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+      <div id="signupError" class="error"></div>
+      <button id="signupBtn" type="submit">가입하기</button>
+      <p class="switch">이미 계정이 있나요? <button id="toLoginBtn" class="link-btn" type="button">로그인</button></p>
     </form>
 
     <p class="hint" id="redirectHint"></p>
@@ -208,6 +335,40 @@
   var params = new URLSearchParams(window.location.search);
   var redirectUri = params.get("redirect_uri") || "";
 
+  /*
+    카카오 본인 확인에서 돌아온 경우(?code=...&state=...). 카카오에 등록한 돌아올 주소는 쿼리가 없는
+    이 페이지라, 원래 사이트 주소(redirect_uri)와 적던 이메일 · 아이디는 떠나기 전에 sessionStorage 에
+    맡겨 둔다(비밀번호는 맡기지 않는다). 주소창의 code 는 곧바로 지운다.
+  */
+  var KAKAO_PENDING_KEY = "sj_signup_kakao_pending";
+  var KAKAO_TICKET_KEY = "sj_signup_kakao_ticket";
+  function readStore(key) {
+    try { return JSON.parse(window.sessionStorage.getItem(key) || "null"); } catch (e) { return null; }
+  }
+  function writeStore(key, value) {
+    try {
+      if (value == null) window.sessionStorage.removeItem(key);
+      else window.sessionStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* 저장 못 하면 확인을 다시 하면 된다 */ }
+  }
+  var kakaoReturn = null;
+  if (params.get("state") && (params.get("code") || params.get("error"))) {
+    var pending = readStore(KAKAO_PENDING_KEY);
+    writeStore(KAKAO_PENDING_KEY, null);
+    kakaoReturn = {
+      code: params.get("code"),
+      error: params.get("error"),
+      stateOk: !!pending && pending.state === params.get("state"),
+      email: pending ? pending.email || "" : "",
+      username: pending ? pending.username || "" : ""
+    };
+    if (pending && pending.redirectUri) redirectUri = pending.redirectUri;
+    try {
+      window.history.replaceState(null, "", window.location.pathname +
+          (redirectUri ? "?redirect_uri=" + encodeURIComponent(redirectUri) : ""));
+    } catch (e) { /* 무시 */ }
+  }
+
   function isAllowedRedirect(uri) {
     if (!uri) return false;
     try {
@@ -230,7 +391,7 @@
     접속 기록(2026-12-18): 로그인 폼이 실제로 보일 때 한 번만 sj-lab-admin 에 알린다.
     세션 쿠키로 조용히 돌려보내는 경우(사이트를 옮겨 다닐 때마다 생긴다)는 세지 않는다 —
     사람이 이 화면을 본 것이 아니기 때문이다. 출입증이 없으므로 서버는 IP 로 방문자를 가르고
-    IP 를 함께 남긴다(폼 아래 .privacy 안내). 같은 오리진(게이트웨이)이라 주소는 상대 경로다.
+    IP 를 함께 남긴다(폼 아래 안내 문구는 2026-12-18 사용자 요청으로 뺐다). 같은 오리진(게이트웨이)이라 주소는 상대 경로다.
   */
   var visitSent = false;
   function sendLoginVisit() {
@@ -273,6 +434,7 @@
       formEl.hidden = true;
       setBusy(null);
       formEl.hidden = true;
+      document.getElementById("signupForm").hidden = true;
       var done = document.createElement("p");
       done.style.cssText = "color:#86efac;font-size:0.9rem;margin-top:1rem;";
       done.textContent = data.username + "님, 로그인되었습니다.";
@@ -280,7 +442,9 @@
     }
   }
 
-  if (params.get("logout") === "1") {
+  if (kakaoReturn) {
+    // 맨 아래 handleKakaoReturn() 이 가입 창을 연다(세션이 있어도 다른 사이트로 넘기지 않는다).
+  } else if (params.get("logout") === "1") {
     // 각 사이트의 로그아웃 버튼은 자기 localStorage만 지울 수 있다. 여기서 세션 쿠키까지
     // 지우지 않으면 아래 세션 확인이 곧바로 새 토큰을 발급해 되돌려 보내 로그아웃이 안 된다.
     fetch("/auth/logout", { method: "POST", credentials: "include" })
@@ -303,7 +467,18 @@
 
   var demoBtn = document.getElementById("demoBtn");
   var cardEl = document.querySelector(".card");
-  var inputEls = [document.getElementById("username"), document.getElementById("password")];
+  var signupFormEl = document.getElementById("signupForm");
+  var signupBtn = document.getElementById("signupBtn");
+  var signupErrorEl = document.getElementById("signupError");
+  var noticeEl = document.getElementById("notice");
+  var subTitleEl = document.getElementById("subTitle");
+  var inputEls = Array.prototype.slice.call(document.querySelectorAll("#loginForm input, #signupForm input"));
+  var kakaoBtn = document.getElementById("kakaoBtn");
+  var kakaoBoxEl = document.getElementById("kakaoBox");
+  var kakaoTodoEl = document.getElementById("kakaoTodo");
+  var kakaoDoneEl = document.getElementById("kakaoDone");
+  var signupClosedEl = document.getElementById("signupClosed");
+  var linkBtns = [document.getElementById("toSignupBtn"), document.getElementById("toLoginBtn"), kakaoBtn];
 
   // 처리 중: 누른 버튼에 스피너 + "로그인 중...", 카드 위 진행 막대, 버튼·입력칸 잠금.
   // 성공하면 곧바로 원래 사이트로 이동하므로 로딩 상태를 풀지 않는다.
@@ -311,18 +486,20 @@
     var busy = !!activeBtn;
     cardEl.classList.toggle("busy", busy);
     cardEl.setAttribute("aria-busy", busy ? "true" : "false");
-    [submitBtn, demoBtn].forEach(function (btn) {
+    [submitBtn, demoBtn, signupBtn].forEach(function (btn) {
       btn.disabled = busy;
       btn.classList.toggle("is-loading", btn === activeBtn);
       if (btn === activeBtn) {
         btn.dataset.label = btn.textContent;
-        btn.innerHTML = '<span class="btn-content"><span class="spinner" aria-hidden="true"></span>로그인 중...</span>';
+        btn.innerHTML = '<span class="btn-content"><span class="spinner" aria-hidden="true"></span>' +
+            (btn === signupBtn ? "가입 중..." : "로그인 중...") + '</span>';
       } else if (btn.dataset.label) {
         btn.textContent = btn.dataset.label;
         delete btn.dataset.label;
       }
     });
     inputEls.forEach(function (el) { el.disabled = busy; });
+    linkBtns.forEach(function (el) { el.disabled = busy; });
   }
 
   function runLogin(url, options, activeBtn, failMessage) {
@@ -358,11 +535,220 @@
     }, submitBtn, "로그인에 실패했습니다.");
   });
 
+  /*
+    회원가입(2026-12-18). 로그인 폼과 같은 카드 안에서 바꿔 보여 준다. 서버가 QFieldCloud 에 계정을 만들고
+    곧바로 로그인까지 되면(200) 로그인과 똑같이 원래 사이트로 돌아간다. 메일 확인처럼 바로 로그인되지
+    않으면(202) 로그인 폼으로 돌아가 아이디를 채우고 안내를 띄운다. 오류(400)는 칸마다 아래에 적는다.
+  */
+  /*
+    가입 조건(2026-12-18): 서버가 카카오 본인 확인을 요구하면(GET /auth/signup/status) 확인을 먼저 한다.
+    확인증은 15분 동안 이 탭(sessionStorage)에만 둔다. 키가 없어 확인을 할 수 없으면 가입 창을 닫는다.
+  */
+  var signupStatus = null;
+  function loadSignupStatus() {
+    if (signupStatus) { applySignupStatus(); return; }
+    fetch("/auth/signup/status")
+      .then(function (res) { if (!res.ok) throw new Error("status"); return res.json(); })
+      .then(function (data) { signupStatus = data; applySignupStatus(); })
+      .catch(function () {
+        signupStatus = { open: false, kakaoRequired: true, kakaoReady: false, failed: true };
+        applySignupStatus();
+        signupStatus = null; // 다음에 다시 묻는다
+      });
+  }
+  function currentTicket() {
+    var t = readStore(KAKAO_TICKET_KEY);
+    if (!t || !t.ticket || !t.expiresAt || t.expiresAt < Date.now() + 30000) return null;
+    return t;
+  }
+  function applySignupStatus() {
+    var st = signupStatus || {};
+    signupClosedEl.hidden = st.open !== false;
+    if (st.open === false) {
+      signupClosedEl.textContent = st.failed
+          ? "가입 상태를 확인하지 못했습니다. 잠시 뒤에 다시 열어 주세요."
+          : "본인 확인(카카오)이 준비되지 않아 지금은 가입을 받지 않습니다.";
+    }
+    signupBtn.disabled = st.open === false;
+    kakaoBoxEl.hidden = !(st.kakaoRequired && st.kakaoReady);
+    var t = currentTicket();
+    kakaoTodoEl.hidden = !!t;
+    kakaoDoneEl.hidden = !t;
+    if (t) {
+      kakaoDoneEl.textContent = "✓ 카카오로 확인됐습니다" + (t.nickname ? " (" + t.nickname + ")" : "") + ". 아래를 채우고 가입하세요.";
+      signupFormEl.querySelector('.field-error[data-for="kakao"]').textContent = "";
+    }
+  }
+
+  kakaoBtn.addEventListener("click", function () {
+    var state = "";
+    try {
+      var bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      state = Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    } catch (e) {
+      state = String(Math.random()).slice(2) + String(Date.now());
+    }
+    writeStore(KAKAO_PENDING_KEY, {
+      state: state,
+      redirectUri: redirectUri,
+      email: document.getElementById("suEmail").value.trim(),
+      username: document.getElementById("suUsername").value.trim()
+    });
+    setBusy(kakaoBtn);
+    fetch("/auth/signup/kakao/authorize-url?state=" + encodeURIComponent(state))
+      .then(function (res) {
+        return res.json().catch(function () { return {}; })
+          .then(function (data) { return { ok: res.ok, body: data }; });
+      })
+      .then(function (result) {
+        if (!result.ok || !result.body.url) throw new Error(result.body.message || "");
+        window.location.assign(result.body.url);
+      })
+      .catch(function (err) {
+        setBusy(null);
+        setFieldErrors({ kakao: [(err && err.message) || "카카오 확인 화면을 열지 못했습니다."] });
+      });
+  });
+
+  function handleKakaoReturn() {
+    loadingEl.hidden = true;
+    sendLoginVisit();
+    if (!redirectOk) hintEl.textContent = "알 수 없는 요청입니다 — 로그인 후에도 자동으로 돌아가지 않습니다.";
+    showSignup(true);
+    document.getElementById("suEmail").value = kakaoReturn.email;
+    document.getElementById("suUsername").value = kakaoReturn.username;
+    if (kakaoReturn.error || !kakaoReturn.code) {
+      setFieldErrors({ kakao: ["카카오 확인을 마치지 않았습니다. 다시 눌러 주세요."] });
+      return;
+    }
+    if (!kakaoReturn.stateOk) {
+      setFieldErrors({ kakao: ["확인 요청이 이 화면에서 시작되지 않았습니다. 다시 눌러 주세요."] });
+      return;
+    }
+    setBusy(kakaoBtn);
+    fetch("/auth/signup/kakao/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: kakaoReturn.code })
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; })
+          .then(function (data) { return { ok: res.ok, body: data }; });
+      })
+      .then(function (result) {
+        setBusy(null);
+        if (!result.ok || !result.body.ticket) {
+          setFieldErrors({ kakao: [result.body.message || "카카오 확인에 실패했습니다. 다시 눌러 주세요."] });
+          applySignupStatus();
+          return;
+        }
+        writeStore(KAKAO_TICKET_KEY, {
+          ticket: result.body.ticket,
+          nickname: result.body.nickname || "",
+          expiresAt: Date.now() + (result.body.expiresIn || 900) * 1000
+        });
+        applySignupStatus();
+        var next = document.getElementById(kakaoReturn.email ? (kakaoReturn.username ? "suPassword" : "suUsername") : "suEmail");
+        next.focus();
+      })
+      .catch(function () {
+        setBusy(null);
+        applySignupStatus();
+        setFieldErrors({ kakao: ["서버에 연결하지 못했습니다."] });
+      });
+  }
+
+  function showSignup(on) {
+    formEl.hidden = on;
+    signupFormEl.hidden = !on;
+    subTitleEl.textContent = on ? "QFieldCloud 계정을 새로 만듭니다" : "QFieldCloud 계정으로 로그인합니다";
+    errorEl.textContent = "";
+    signupErrorEl.textContent = "";
+    if (on) {
+      noticeEl.hidden = true;
+      loadSignupStatus();
+      document.getElementById("suEmail").focus();
+    }
+  }
+  document.getElementById("toSignupBtn").addEventListener("click", function () { showSignup(true); });
+  document.getElementById("toLoginBtn").addEventListener("click", function () { showSignup(false); });
+
+  function setFieldErrors(fields) {
+    Array.prototype.forEach.call(signupFormEl.querySelectorAll(".field-error"), function (el) {
+      var list = fields && fields[el.getAttribute("data-for")];
+      el.textContent = list && list.length ? list.join(" ") : "";
+    });
+  }
+
+  signupFormEl.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var body = {
+      email: document.getElementById("suEmail").value.trim(),
+      username: document.getElementById("suUsername").value.trim(),
+      password: document.getElementById("suPassword").value,
+      passwordConfirm: document.getElementById("suPasswordConfirm").value,
+      website: document.getElementById("suWebsite").value,
+      kakaoTicket: (currentTicket() || {}).ticket || ""
+    };
+    // 화면에서 먼저 볼 수 있는 것만 본다. 아이디 중복 · 비밀번호 규칙은 QFieldCloud 가 정한다.
+    var local = {};
+    if (!body.email) local.email = ["이메일을 입력해 주세요."];
+    else if (body.email.indexOf("@") < 1) local.email = ["이메일 주소 형식이 올바르지 않습니다."];
+    if (!body.username) local.username = ["아이디를 입력해 주세요."];
+    if (!body.password) local.password = ["비밀번호를 입력해 주세요."];
+    else if (body.password.length < 8) local.password = ["비밀번호는 8자 이상이어야 합니다."];
+    if (body.password && body.password !== body.passwordConfirm) local.passwordConfirm = ["비밀번호가 서로 다릅니다."];
+    if (signupStatus && signupStatus.kakaoRequired && !body.kakaoTicket) local.kakao = ["카카오로 본인 확인을 먼저 해 주세요."];
+    setFieldErrors(local);
+    signupErrorEl.textContent = "";
+    if (Object.keys(local).length) return;
+
+    setBusy(signupBtn);
+    fetch("/auth/signup", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; })
+          .then(function (data) { return { status: res.status, body: data }; });
+      })
+      .then(function (result) {
+        if (result.status === 200 || result.status === 202) writeStore(KAKAO_TICKET_KEY, null);
+        if (result.status === 200 && result.body.accessToken) {
+          completeLogin(result.body);
+          return;
+        }
+        setBusy(null);
+        if (result.status === 202) {
+          showSignup(false);
+          document.getElementById("username").value = body.username;
+          document.getElementById("password").value = "";
+          noticeEl.textContent = result.body.message || "가입되었습니다. 로그인해 주세요.";
+          noticeEl.hidden = false;
+          document.getElementById("password").focus();
+          return;
+        }
+        if (result.body.fields && result.body.fields.kakao) writeStore(KAKAO_TICKET_KEY, null);
+        setFieldErrors(result.body.fields || {});
+        applySignupStatus();
+        signupErrorEl.textContent = result.body.message || "가입하지 못했습니다.";
+      })
+      .catch(function () {
+        setBusy(null);
+        signupErrorEl.textContent = "서버에 연결하지 못했습니다.";
+      });
+  });
+
   // 체험용 계정: 계정 정보는 서버(환경변수)에만 있다. 페이지에는 아이디·비밀번호를 두지 않는다.
   demoBtn.addEventListener("click", function () {
     runLogin("/auth/login/demo", { method: "POST", credentials: "include" },
       demoBtn, "체험용 계정으로 로그인하지 못했습니다.");
   });
+
+  if (kakaoReturn) handleKakaoReturn();
 })();
 </script>
 </body>

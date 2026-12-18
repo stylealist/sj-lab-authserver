@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 개요
 
-sj-lab 마이크로서비스 생태계의 로그인 서버(`sj-lab-authserver`)입니다. 별도 회원가입/회원 DB 없이 기존 **QFieldCloud 계정**(`https://qfield.sj-lab.co.kr`)을 로그인 계정으로 그대로 사용합니다. Spring Boot 3.3.2 / Java 17 / Spring Cloud 2023.0.3, Eureka에 `SJ-LAB-AUTHSERVER`로 등록됩니다.
+sj-lab 마이크로서비스 생태계의 로그인 서버(`sj-lab-authserver`)입니다. 회원 DB 없이 **QFieldCloud 계정**(`https://qfield.sj-lab.co.kr`)을 로그인 계정으로 그대로 사용합니다. Spring Boot 3.3.2 / Java 17 / Spring Cloud 2023.0.3, Eureka에 `SJ-LAB-AUTHSERVER`로 등록됩니다.
 
 ## 빌드 및 실행
 
@@ -93,6 +93,26 @@ docker build -t sj-lab-authserver .
 `login.html` 이 **폼이 실제로 보일 때(`showForm`) 한 번만** `POST /admin/visits` 에 `{site: "login"}` 을 보낸다(같은 오리진이라 상대 경로).
 세션 쿠키로 조용히 돌려보내는 경우는 세지 않는다 — 사이트를 옮겨 다닐 때마다 생기는 일이라 사람이 화면을 본 것이 아니다.
 출입증이 없으므로 관리자 서버가 IP 로 방문자를 가르고 IP 를 함께 남긴다(관리자만 본다, 2026-12-18).
-폼 아래에 "접속 기록(아이디 · IP)을 남긴다" 는 안내 한 줄(`.privacy`)이 있다 — 남기는 쪽을 고치면 이 문구도 함께 고칠 것.
+폼 아래 "접속 기록(아이디 · IP)을 남긴다" 안내 한 줄(`.privacy`)은 2026-12-18 사용자 요청("문구 제거해줘")으로 뺐다. 기록은 그대로 남는다.
 
 **출입증의 `qfc_org_admin` 을 다섯 사이트의 헤더도 읽는다**(2026-12-18) — 아이디 옆 "관리자 / 일반계정" 표시다. 서명 확인 없이 표시에만 쓰므로 이 값의 이름을 바꾸면 다섯 사이트의 로그인 확인 코드(`isOrgAdmin`)도 함께 고칠 것.
+
+## 회원가입 (2026-12-18 사용자 요청: "로그인화면에 qfieldcloud 회원가입 할 수 있는 기능 만들어줘")
+
+`POST /signup {email, username, password, passwordConfirm, website}` — `QfieldSignupService` 가 QFieldCloud **웹 가입 양식**(`/accounts/signup/`, django-allauth)에 대신 보낸다. 가입용 REST API 는 없다(`/api/v1/auth/registration/` 404, 2026-12-18 확인).
+
+- 흐름: GET 양식 → 숨은 칸(`csrfmiddlewaretoken` 등) 읽기 → 같은 `CookieManager` 로 POST(`Referer` 필수 — 없으면 Django CSRF 403). **리다이렉트를 따라가지 않는다**(302 가 곧 "가입됨"). 302 주소에 `confirm-email` 이 있으면 메일 확인이 필요한 것이다.
+- 200 이면 양식이 오류와 함께 다시 온 것이다. `<div class="invalid-feedback">` 바로 앞의 `id="id_칸"` 으로 칸을 정하고 `translate()` 가 자주 나오는 문구만 한글로 바꾼다(모르는 문구는 그대로 둔다). 화면 칸 이름은 `email · username · password · passwordConfirm` 이다(QFieldCloud 는 `password1 · password2`).
+- 가입되면 곧바로 `issueSession` 으로 로그인까지 해 본다 — 되면 200(로그인과 같은 응답), 안 되면 202 + 안내. 로그인 화면은 200 이면 원래 사이트로, 202 면 로그인 창으로 돌아가 아이디를 채운다.
+- **횟수 제한**은 `SignupRateLimiter`(IP 당 10분 10번 · 하루 계정 3개, 서버 메모리). IP 는 `X-Forwarded-For` 첫 값이다. 숨은 칸 `website` 에 값이 있으면 같은 꼴(400)로 거절한다.
+- **계정을 실제로 만드는 기능이라 시험으로 가입을 보내지 말 것** — 오류 경로는 이미 있는 아이디(`demo`) · 다른 비밀번호 두 칸처럼 **반드시 실패하는 값**으로만 확인한다.
+- QFieldCloud 를 올려 양식(칸 이름 · 오류 표시 방식)이 바뀌면 여기가 깨진다 — 502 "가입 양식을 읽지 못했습니다" 나 오류 없는 200 으로 드러난다.
+
+### 카카오 본인 확인 (2026-12-18 사용자 요청: "1. 휴대폰인증 2. 카카오 인증 3. 이메일인증" 중 가능한 높은 순위)
+
+- **휴대폰 인증은 할 수 없어 카카오로 했다.** 문자 발송 서비스(NCP SENS 등) 키 · 발신번호 등록이 없고 유료다. 카카오 로그인으로 휴대폰 번호를 받는 것도 비즈 앱 심사가 필요하다. 문자 키가 생기면 `KakaoVerifyService` 와 같은 꼴(확인 → 확인증)로 더하면 된다.
+- `KakaoVerifyService`: 동의 화면 주소 → 코드로 토큰 → `/v2/user/me` 의 회원번호 → **15분짜리 가입 확인증(JWT)**. 확인증은 로그인 출입증과 **다른 키**로 서명한다(같은 비밀값에서 용도를 붙여 만든다 — 같은 키면 확인증을 `/auth/me` 에 내밀 수 있다). 회원번호는 HMAC 해시로만 다루고 저장하지 않는다. 카카오 토큰도 버린다.
+- 확인증은 **가입이 실제로 된 뒤에만 "썼음"** 으로 표시한다(아이디 중복으로 다시 보낼 때마다 카카오를 또 거치지 않게). 쓴 확인증 · 카카오 계정당 하루 1개 제한은 서버 메모리다.
+- 돌아올 주소는 쿼리가 없는 `login.html` 이다(`auth.kakao.redirect-uri`, 로컬 `http://localhost:8100/auth/login.html`). 원래 사이트 주소와 적던 이메일 · 아이디는 화면이 떠나기 전에 sessionStorage 에 맡기고, 돌아오면 `state` 를 맞춰 본 뒤 주소창의 `code` 를 지운다. **카카오 앱의 Redirect URI 에 두 주소가 등록돼 있어야 한다**(없으면 KOE006, `sj-lab/docs/k8s-runbook.md` 5-5).
+- 키는 임장 노트와 같은 `KAKAO_REST_API_KEY`(운영 Secret `kakao-credentials`, optional). `auth.signup.require-kakao`(기본 true)인데 키가 없으면 **가입만 닫힌다**(`/signup/status` → `open:false`, `/signup` → 503).
+- 가짜 코드로 `/signup/kakao/verify` 를 부르면 카카오가 KOE320 으로 거절해 400 이 된다 — 키 · 설정이 맞는지 볼 때 쓴다. 실제 확인은 사람이 카카오에 로그인해야 하므로 에이전트가 끝까지 시험할 수 없다.

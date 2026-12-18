@@ -32,6 +32,16 @@ auth:
     username: ${AUTH_DEMO_USERNAME:}
     password: ${AUTH_DEMO_PASSWORD:}
 
+  # 회원가입 본인 확인 — 카카오(2026-12-18). 임장 노트 알림과 같은 카카오 앱 키를 쓴다(운영 Secret kakao-credentials).
+  # 키가 없는데 require-kakao 가 true 면 가입만 닫힌다(503, 화면이 "지금은 가입을 받지 않습니다").
+  # 그 앱의 카카오 로그인 Redirect URI 에 redirect-uri 가 똑같이 등록돼 있어야 한다.
+  kakao:
+    rest-api-key: ${KAKAO_REST_API_KEY:}
+    client-secret: ${KAKAO_CLIENT_SECRET:}
+    redirect-uri: ${AUTH_KAKAO_REDIRECT_URI:https://api.sj-lab.co.kr/auth/login.html}
+  signup:
+    require-kakao: ${AUTH_SIGNUP_REQUIRE_KAKAO:true}
+
 management:
   endpoints:
     web:
