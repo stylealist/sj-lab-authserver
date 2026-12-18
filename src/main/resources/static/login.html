@@ -215,9 +215,30 @@
   var submitBtn = document.getElementById("submitBtn");
   var hintEl = document.getElementById("redirectHint");
 
+  /*
+    접속 기록(2026-12-18): 로그인 폼이 실제로 보일 때 한 번만 sj-lab-admin 에 알린다.
+    세션 쿠키로 조용히 돌려보내는 경우(사이트를 옮겨 다닐 때마다 생긴다)는 세지 않는다 —
+    사람이 이 화면을 본 것이 아니기 때문이다. 출입증이 없으므로 서버는 그날만 쓰는 익명 값으로
+    방문자를 가른다(IP 는 저장하지 않는다). 같은 오리진(게이트웨이)이라 주소는 상대 경로다.
+  */
+  var visitSent = false;
+  function sendLoginVisit() {
+    if (visitSent) return;
+    visitSent = true;
+    try {
+      var isMobile = window.matchMedia ? window.matchMedia("(max-width: 760px)").matches : false;
+      fetch("/admin/visits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ site: "login", path: window.location.pathname, mobile: isMobile })
+      }).catch(function () { /* 기록 실패는 무시 */ });
+    } catch (e) { /* 무시 */ }
+  }
+
   function showForm(message) {
     loadingEl.hidden = true;
     formEl.hidden = false;
+    sendLoginVisit();
     if (message) errorEl.textContent = message;
     if (!redirectOk) {
       hintEl.textContent = "알 수 없는 요청입니다 — 로그인 후에도 자동으로 돌아가지 않습니다.";

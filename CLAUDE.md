@@ -87,3 +87,9 @@ docker build -t sj-lab-authserver .
 ## 통합 허브
 
 저장소를 넘나드는 작업(DB → 백엔드 → 디스커버리 → 게이트웨이 → 프론트엔드)의 총괄 기준 저장소는 `C:\developer\workspace\sj-lab`입니다. 시스템 전체 구조·API 계약은 그 저장소의 `docs/system-architecture.md`, 로컬 포트·기동 순서·CORS는 `docs/dev-environment.md`에 있고, MCP(GitHub/DB)와 로컬 비밀값도 그 저장소에서만 관리합니다.
+
+## 로그인 화면 접속 기록 (2026-12-18)
+
+`login.html` 이 **폼이 실제로 보일 때(`showForm`) 한 번만** `POST /admin/visits` 에 `{site: "login"}` 을 보낸다(같은 오리진이라 상대 경로).
+세션 쿠키로 조용히 돌려보내는 경우는 세지 않는다 — 사이트를 옮겨 다닐 때마다 생기는 일이라 사람이 화면을 본 것이 아니다.
+출입증이 없으므로 관리자 서버가 그날만 쓰는 익명 값(IP 로 만든 해시)으로 방문자를 가른다. IP 는 저장하지 않는다.
