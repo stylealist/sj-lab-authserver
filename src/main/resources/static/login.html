@@ -12,9 +12,14 @@
     font-family: "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
     background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%);
   }
-  /* 가입 창이 화면보다 길어지면(작은 폰) 위가 잘리지 않고 아래로 스크롤되게 높이를 고정하지 않는다 */
+  /*
+    화면 전체는 스크롤하지 않는다. 가입 창이 길면 카드 안의 폼만 스크롤한다
+    (2026-12-18). 100vh 만 쓰면 폰 주소창에 가려 카드가 화면 밖으로 나간다.
+  */
   body {
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -22,8 +27,12 @@
   .card {
     width: 100%;
     max-width: 360px;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
     margin: 20px;
     padding: 2.5rem 2rem;
+    display: flex;
+    flex-direction: column;
     border-radius: 1.5rem;
     background: rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(30px);
@@ -31,6 +40,7 @@
     border: 1px solid rgba(255, 255, 255, 0.1);
     color: #fff;
   }
+  .card.signup-open { max-width: 480px; }
   h1 {
     margin: 0 0 0.35rem;
     font-size: 1.5rem;
@@ -110,6 +120,67 @@
 
   /* 로그인 처리 중 표시 — QFieldCloud 확인까지 1~2초 걸리므로 진행 중임을 보여준다 */
   .card { position: relative; overflow: hidden; }
+  .card-head,
+  .card > .hint,
+  .card > .loading { flex-shrink: 0; }
+  .card-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 0 1.15rem;
+  }
+  .card-titles {
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+  }
+  /* 화살표가 제목 위에 겹치지 않게 좌우를 같은 만큼 비운다 */
+  .card.signup-open .card-titles { padding: 0 3rem; }
+  .card-titles h1,
+  .card-titles .sub { margin: 0; }
+  .card-titles .sub { margin-top: 0.2rem; }
+  #loginForm {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+  }
+  /* 가입 창: 칸은 스크롤하고, 가입하기는 헤더처럼 아래에 고정한다 */
+  #signupForm {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .signup-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+    padding-right: 1rem;
+  }
+  .signup-scroll::-webkit-scrollbar { width: 10px; }
+  .signup-scroll::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.4);
+    background-clip: padding-box;
+  }
+  .signup-foot {
+    flex-shrink: 0;
+    margin-top: 0.35rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .signup-foot .error {
+    min-height: 0;
+    margin: 0;
+  }
+  .signup-foot .error:not(:empty) { margin: 0 0 0.65rem; }
   .progress {
     position: absolute;
     top: 0;
@@ -170,6 +241,31 @@
     text-underline-offset: 3px;
   }
   button.link-btn:hover:not(:disabled) { color: #bfdbfe; }
+  button.back-btn {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 2.5rem;
+    height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    flex: none;
+    padding: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px rgba(0, 0, 0, 0.18);
+    color: #fff;
+    letter-spacing: 0;
+  }
+  button.back-btn svg { display: block; }
+  button.back-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.28);
+    border-color: rgba(255, 255, 255, 0.55);
+  }
   #signupForm input { margin-bottom: 0.35rem; }
   .field-error {
     min-height: 0.9rem;
@@ -255,8 +351,17 @@
 <body>
   <div class="card">
     <div class="progress" aria-hidden="true"></div>
-    <h1>SJ-LAB</h1>
-    <p class="sub" id="subTitle">QFieldCloud 계정으로 로그인합니다</p>
+    <div class="card-head">
+      <button id="backBtn" class="back-btn" type="button" hidden aria-label="뒤로">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M14.5 5.5 L8 12 l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="card-titles">
+        <h1>SJ-LAB</h1>
+        <p class="sub" id="subTitle">QFieldCloud 계정으로 로그인합니다</p>
+      </div>
+    </div>
 
     <div id="loading" class="loading">로그인 상태 확인 중...</div>
 
@@ -268,18 +373,19 @@
       <div id="notice" class="notice" hidden></div>
       <div id="error" class="error"></div>
       <button id="submitBtn" type="submit">로그인</button>
-      <p class="switch">계정이 없나요? <button id="toSignupBtn" class="link-btn" type="button">회원가입</button></p>
 
       <!-- 포트폴리오 방문자용 체험 계정. QFieldCloud에서 프로젝트 권한 없는 일반 계정으로만 운영할 것 -->
       <div class="demo">
         <button id="demoBtn" class="demo-btn" type="button">체험용 계정으로 로그인</button>
       </div>
+      <p class="switch">계정이 없나요? <button id="toSignupBtn" class="link-btn" type="button">회원가입</button></p>
 
       <!-- 접속 기록(2026-12-18): 관리자 서버가 아이디 · IP 를 남긴다 — 남기는 쪽을 바꾸면 이 문구도 고칠 것 -->
     </form>
 
     <!-- 회원가입(2026-12-18): QFieldCloud 계정을 만든다. 서버(POST /auth/signup)가 QFieldCloud 가입 양식에 대신 보낸다 -->
     <form id="signupForm" hidden novalidate>
+      <div class="signup-scroll" id="signupScroll">
       <p class="signup-note">QFieldCloud 계정이 만들어집니다. 같은 아이디로 sj-lab 사이트와 현장조사 앱(QField)에 로그인할 수 있습니다.</p>
       <p id="signupClosed" class="signup-closed" hidden></p>
       <!-- 본인 확인(2026-12-18): 카카오로 한 번 확인해야 가입을 받는다. 카카오 회원번호는 저장하지 않는다 -->
@@ -309,9 +415,11 @@
         <label for="suWebsite">웹사이트</label>
         <input id="suWebsite" name="website" type="text" tabindex="-1" autocomplete="off" />
       </div>
-      <div id="signupError" class="error"></div>
-      <button id="signupBtn" type="submit">가입하기</button>
-      <p class="switch">이미 계정이 있나요? <button id="toLoginBtn" class="link-btn" type="button">로그인</button></p>
+      </div>
+      <div class="signup-foot">
+        <div id="signupError" class="error"></div>
+        <button id="signupBtn" type="submit">가입하기</button>
+      </div>
     </form>
 
     <p class="hint" id="redirectHint"></p>
@@ -468,6 +576,7 @@
   var demoBtn = document.getElementById("demoBtn");
   var cardEl = document.querySelector(".card");
   var signupFormEl = document.getElementById("signupForm");
+  var signupScrollEl = document.getElementById("signupScroll");
   var signupBtn = document.getElementById("signupBtn");
   var signupErrorEl = document.getElementById("signupError");
   var noticeEl = document.getElementById("notice");
@@ -478,7 +587,8 @@
   var kakaoTodoEl = document.getElementById("kakaoTodo");
   var kakaoDoneEl = document.getElementById("kakaoDone");
   var signupClosedEl = document.getElementById("signupClosed");
-  var linkBtns = [document.getElementById("toSignupBtn"), document.getElementById("toLoginBtn"), kakaoBtn];
+  var backBtn = document.getElementById("backBtn");
+  var linkBtns = [document.getElementById("toSignupBtn"), backBtn, kakaoBtn];
 
   // 처리 중: 누른 버튼에 스피너 + "로그인 중...", 카드 위 진행 막대, 버튼·입력칸 잠금.
   // 성공하면 곧바로 원래 사이트로 이동하므로 로딩 상태를 풀지 않는다.
@@ -662,17 +772,20 @@
   function showSignup(on) {
     formEl.hidden = on;
     signupFormEl.hidden = !on;
+    backBtn.hidden = !on;
+    cardEl.classList.toggle("signup-open", on);
     subTitleEl.textContent = on ? "QFieldCloud 계정을 새로 만듭니다" : "QFieldCloud 계정으로 로그인합니다";
     errorEl.textContent = "";
     signupErrorEl.textContent = "";
     if (on) {
       noticeEl.hidden = true;
+      signupScrollEl.scrollTop = 0;
       loadSignupStatus();
       document.getElementById("suEmail").focus();
     }
   }
   document.getElementById("toSignupBtn").addEventListener("click", function () { showSignup(true); });
-  document.getElementById("toLoginBtn").addEventListener("click", function () { showSignup(false); });
+  backBtn.addEventListener("click", function () { showSignup(false); });
 
   function setFieldErrors(fields) {
     Array.prototype.forEach.call(signupFormEl.querySelectorAll(".field-error"), function (el) {
