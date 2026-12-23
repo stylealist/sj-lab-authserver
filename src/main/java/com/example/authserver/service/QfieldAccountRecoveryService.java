@@ -1,6 +1,8 @@
 package com.example.authserver.service;
 
 import lombok.extern.slf4j.Slf4j;
+import com.example.authserver.integration.IntegrationMeter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,16 @@ public class QfieldAccountRecoveryService {
     private static final String RESET_PATH = "/accounts/password/reset/";
     private static final Pattern FIELD_ERROR = Pattern.compile(
             "<div class=\"invalid-feedback\">\\s*([^<]*?)\\s*</div>");
+
+    /** 관리자 페이지 "외부 연동" 탭의 기록기(2026-12-23). 시험에서 직접 만들면 빈 기록기다. */
+    private IntegrationMeter meter = IntegrationMeter.detached();
+
+    @Autowired
+    void setIntegrationMeter(IntegrationMeter meter) {
+        this.meter = meter;
+        meter.register(QfieldCloudAuthService.METER_ID, "QFieldCloud 계정", "QFieldCloud",
+                "로그인 확인 · 관리자 역할 · 회원가입 · 비밀번호 찾기", () -> true, null);
+    }
 
     @Value("${qfield.base-url:https://qfield.sj-lab.co.kr}")
     private String baseUrl;
@@ -124,12 +136,19 @@ public class QfieldAccountRecoveryService {
     }
 
     private HttpResponse<String> send(HttpClient client, HttpRequest request) {
+        long t0 = IntegrationMeter.start();
         try {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            // 양식 오류 · 이미 있는 아이디도 QFieldCloud 가 정상으로 답한 것이다(5xx 만 실패로 센다)
+            meter.record(QfieldCloudAuthService.METER_ID, t0,
+                    response.statusCode() >= 500 ? "UPSTREAM_ERROR" : null, response.statusCode());
+            return response;
         } catch (InterruptedException e) {
+            meter.failException(QfieldCloudAuthService.METER_ID, t0, e);
             Thread.currentThread().interrupt();
             throw AuthException.upstreamError("QFieldCloud에 연결하지 못했습니다.");
         } catch (Exception e) {
+            meter.failException(QfieldCloudAuthService.METER_ID, t0, e);
             log.error("QFieldCloud 비밀번호 찾기 요청 실패: {}", e.getMessage());
             throw AuthException.upstreamError("QFieldCloud에 연결하지 못했습니다.");
         }

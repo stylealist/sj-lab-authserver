@@ -3,6 +3,8 @@ package com.example.authserver.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import com.example.authserver.integration.IntegrationMeter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +41,19 @@ public class QfieldCloudAuthService {
     /** QFieldCloud OrganizationMember.Roles.ADMIN 의 저장 값. */
     private static final String ADMIN_ROLE = "admin";
 
+    /** 관리자 페이지 "외부 연동" 탭의 이름. 가입 · 비밀번호 찾기도 같은 이름으로 센다. */
+    public static final String METER_ID = "qfieldcloud";
+
+    /** 관리자 페이지 "외부 연동" 탭의 기록기(2026-12-23). 시험에서 직접 만들면 빈 기록기다. */
+    private IntegrationMeter meter = IntegrationMeter.detached();
+
+    @Autowired
+    void setIntegrationMeter(IntegrationMeter meter) {
+        this.meter = meter;
+        meter.register(QfieldCloudAuthService.METER_ID, "QFieldCloud 계정", "QFieldCloud",
+                "로그인 확인 · 관리자 역할 · 회원가입 · 비밀번호 찾기", () -> true, null);
+    }
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -71,12 +86,17 @@ public class QfieldCloudAuthService {
                 .build();
 
         HttpResponse<String> response;
+        long t0 = IntegrationMeter.start();
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (Exception e) {
+            meter.failException(METER_ID, t0, e);
             log.error("QFieldCloud 로그인 요청 실패: {}", e.getMessage());
             throw AuthException.upstreamError("QFieldCloud에 연결하지 못했습니다.");
         }
+        // 아이디 · 비밀번호가 틀린 것(400 · 401)은 QFieldCloud 가 정상으로 답한 것이다
+        int status = response.statusCode();
+        meter.record(METER_ID, t0, status >= 500 ? "UPSTREAM_ERROR" : null, status);
 
         if (response.statusCode() == 400 || response.statusCode() == 401) {
             throw AuthException.invalidCredentials();
@@ -119,14 +139,17 @@ public class QfieldCloudAuthService {
                 .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build();
+        long t0 = IntegrationMeter.start();
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            meter.record(METER_ID, t0, response.statusCode() >= 500 ? "UPSTREAM_ERROR" : null, response.statusCode());
             if (response.statusCode() / 100 != 2) {
                 log.warn("QFieldCloud 조직 역할 조회 응답 오류: {} — 관리자 아님으로 처리", response.statusCode());
                 return List.of();
             }
             return parseAdminOrganizations(response.body());
         } catch (Exception e) {
+            if (e instanceof java.io.IOException || e instanceof InterruptedException) meter.failException(METER_ID, t0, e);
             log.warn("QFieldCloud 조직 역할 조회 실패: {} — 관리자 아님으로 처리", e.getClass().getSimpleName());
             return List.of();
         }

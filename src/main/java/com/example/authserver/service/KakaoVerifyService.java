@@ -7,6 +7,8 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
+import com.example.authserver.integration.IntegrationMeter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -57,6 +59,10 @@ public class KakaoVerifyService {
     /** 한 번 쓴 확인증(서버 메모리). 확인증마다 가입은 한 번이다. */
     private final Map<String, Long> usedTickets = new ConcurrentHashMap<>();
 
+    /** 관리자 페이지 "외부 연동" 탭의 이름 · 기록기(2026-12-23). 시험에서 직접 만들면 빈 기록기다. */
+    public static final String METER_ID = "kakao-login";
+    private IntegrationMeter meter = IntegrationMeter.detached();
+
     private final String restApiKey;
     private final String clientSecret;
     private final String redirectUri;
@@ -77,6 +83,12 @@ public class KakaoVerifyService {
         // 로그인 출입증과 다른 키 — 같은 비밀값에서 용도를 붙여 따로 만든다.
         this.ticketKey = Keys.hmacShaKeyFor(sha256((jwtSecret + "|" + TICKET_PURPOSE).getBytes(StandardCharsets.UTF_8)));
         this.hashKey = sha256((jwtSecret + "|kakao-id").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Autowired
+    void setIntegrationMeter(IntegrationMeter meter) {
+        this.meter = meter;
+        meter.register(METER_ID, "카카오 본인 확인", "카카오", "회원가입 전 본인 확인", this::configured, null);
     }
 
     /** 가입에 카카오 확인을 요구하는가(설정). */
@@ -184,12 +196,15 @@ public class KakaoVerifyService {
 
     private JsonNode call(HttpRequest request, String what) {
         HttpResponse<String> response;
+        long t0 = IntegrationMeter.start();
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
+            meter.failException(METER_ID, t0, e);
             Thread.currentThread().interrupt();
             throw AuthException.upstreamError("카카오에 연결하지 못했습니다.");
         } catch (Exception e) {
+            meter.failException(METER_ID, t0, e);
             log.error("카카오 {} 요청 실패: {}", what, e.getMessage());
             throw AuthException.upstreamError("카카오에 연결하지 못했습니다.");
         }
@@ -202,6 +217,11 @@ public class KakaoVerifyService {
         if (response.statusCode() / 100 != 2) {
             // 카카오 오류 코드만 남긴다(본문에는 사람 정보가 없지만 키 · 코드가 섞일 수 있어 통째로 찍지 않는다).
             String kakaoCode = body.path("error_code").asText(body.path("code").asText(""));
+            // 앱 설정 오류만 키 문제로 센다. 만료된 확인 코드(400 · 401)는 카카오가 정상으로 답한 것이다.
+            meter.record(METER_ID, t0, "KOE006".equals(kakaoCode) || "KOE010".equals(kakaoCode) ? "CONFIG_ERROR"
+                    : response.statusCode() == 400 || response.statusCode() == 401 ? null
+                    : IntegrationMeter.codeOfStatus(response.statusCode()) == null ? "UPSTREAM_ERROR"
+                    : IntegrationMeter.codeOfStatus(response.statusCode()), response.statusCode());
             log.warn("카카오 {} 응답 오류: {} {}", what, response.statusCode(), kakaoCode);
             if ("KOE006".equals(kakaoCode)) {
                 throw AuthException.upstreamError("카카오 앱에 이 로그인 화면 주소가 등록되지 않았습니다(KOE006).");
@@ -214,6 +234,7 @@ public class KakaoVerifyService {
             }
             throw AuthException.upstreamError("카카오 확인에 실패했습니다.");
         }
+        meter.ok(METER_ID, t0);
         return body;
     }
 

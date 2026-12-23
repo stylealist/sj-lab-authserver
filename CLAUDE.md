@@ -126,3 +126,14 @@ docker build -t sj-lab-authserver .
 - 돌아올 주소는 쿼리가 없는 `login.html` 이다(`auth.kakao.redirect-uri`, 로컬 `http://localhost:8100/auth/login.html`). 원래 사이트 주소와 적던 이메일 · 아이디는 화면이 떠나기 전에 sessionStorage 에 맡기고, 돌아오면 `state` 를 맞춰 본 뒤 주소창의 `code` 를 지운다. **카카오 앱의 Redirect URI 에 두 주소가 등록돼 있어야 한다**(없으면 KOE006, `sj-lab/docs/k8s-runbook.md` 5-5).
 - 키는 임장 노트와 같은 `KAKAO_REST_API_KEY`(운영 Secret `kakao-credentials`, optional). `auth.signup.require-kakao`(기본 true)인데 키가 없으면 **가입만 닫힌다**(`/signup/status` → `open:false`, `/signup` → 503).
 - 가짜 코드로 `/signup/kakao/verify` 를 부르면 카카오가 KOE320 으로 거절해 400 이 된다 — 키 · 설정이 맞는지 볼 때 쓴다. 실제 확인은 사람이 카카오에 로그인해야 하므로 에이전트가 끝까지 시험할 수 없다.
+
+## 외부 연동 호출 기록(`integration/IntegrationMeter`, 2026-12-23)
+
+관리자 페이지 "외부 연동" 탭이 이 서버가 바깥 서비스를 부른 결과를 모아 본다. 키는 이 서버의 Secret 에만 있어 관리자 서버가 직접 시험할 수 없으므로, **실제로 부른 결과를 메모리에 센다**(서버를 다시 띄우면 0 부터).
+
+- **같은 두 클래스(`IntegrationMeter` · `IntegrationController`)가 sj-lab-estate · sj-lab-authserver · mapservice-rest 에 복사돼 있다**(패키지만 다르다). 한쪽을 고치면 셋을 함께 고치고, 응답 판(`format:1`)이나 칸을 바꾸면 sj-lab-admin 의 `IntegrationStatusService` 도 함께 고칠 것.
+- 주소는 `GET <context>/internal/integrations`. **관리자 서버만 Eureka 로 직접 부른다.** 게이트웨이가 `/*/internal/**` 를 404 로 막고, 게이트웨이를 거친 요청(`X-Sj-Lab-Gateway` 헤더)은 이 컨트롤러도 404 로 답한다. `X-Forwarded-*` 로 가리지 말 것 — `forward-headers-strategy: framework` 가 컨트롤러에 닿기 전에 지운다(2026-12-23 실측).
+- **새로 바깥을 부르는 곳을 만들면 기록기에 등록한다**: `meter.register(id, 이름, 공급처, 쓰는 곳, 키 있음 판단, 우리 쪽 하루 한도)` 후 `meter.track(id, () -> ...)` 로 감싸거나 `ok` · `record` · `failStatus` · `failException` 을 직접 부른다. 스스로 잠시 멈추는 곳은 `meter.block(id, 언제까지, 까닭)`.
+- **실패로 세는 것은 키 · 설정 · 한도 · 상대 서버 오류(5xx) · 시간 초과 · 연결 실패뿐이다.** 결과 없음 · 틀린 비밀번호 · 400 은 상대가 정상으로 답한 것이라 성공으로 센다(키가 살아 있다는 뜻). 우리 쪽 한도 · 지역 밖 · 너무 가까움처럼 부르지 않은 것은 세지 않는다.
+- 키 · 주소 · 응답 본문 · 사람 정보는 담지 않는다.
+- 이 서버에 등록된 연동: `qfieldcloud`(로그인 · 조직 역할 · 가입 · 계정 찾기 — 네 서비스가 같은 id 로 센다) · `kakao-login`(가입 전 카카오 본인 확인). 서비스들은 setter 주입이라 단위 시험에서는 `IntegrationMeter.detached()` 가 기본값이다.
